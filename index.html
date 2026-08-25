@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>CivicPulse Dashboard</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f6f8; margin: 0; padding: 40px 20px; }
+    .container { max-width: 700px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 28px; }
+    .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 25px; }
+    label { display: block; margin-top: 12px; font-weight: 600; font-size: 14px; color: #444; }
+    input[type="text"], input[type="password"], textarea, select { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
+    textarea { height: 70px; }
+    button { background: #0056b3; color: white; border: none; padding: 10px 16px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 14px; margin-top: 15px; }
+    .btn-full { width: 100%; }
+    .btn-secondary { background: #6c757d; }
+    .hidden { display: none; }
+    .report-card { background: white; padding: 20px; border-radius: 10px; border: 1px solid #e2e8f0; margin-top: 15px; }
+    .report-card img { max-width: 100%; max-height: 300px; border-radius: 6px; margin-top: 10px; display: block; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>CivicPulse Dashboard</h1>
+      <div id="user-bar"></div>
+    </div>
+
+    <!-- Auth Card -->
+    <div id="auth-card" class="card">
+      <h2 id="auth-title">Sign In</h2>
+      <form id="authForm">
+        <label>Username</label>
+        <input type="text" id="auth-username" required>
+        <label>Password</label>
+        <input type="password" id="auth-password" required>
+        <button type="submit" class="btn-full" id="auth-btn">Sign In</button>
+      </form>
+      <p style="text-align: center; margin-top: 15px; font-size: 14px;">
+        <a href="#" id="toggle-auth">Need an account? Sign Up</a>
+      </p>
+    </div>
+
+    <!-- Issue Form (Gated for signed in users) -->
+    <div id="issue-card" class="card hidden">
+      <h2>Report a Public Issue</h2>
+      <form id="issueForm">
+        <label>Issue Title</label>
+        <input type="text" name="title" required placeholder="Pothole on Main St">
+        <label>Category</label>
+        <select name="category">
+          <option value="Roads & Traffic">Roads & Traffic</option>
+          <option value="Lighting">Lighting</option>
+          <option value="Sanitation">Sanitation</option>
+        </select>
+        <label>Description</label>
+        <textarea name="description" placeholder="Provide details..."></textarea>
+        <label>Attach Photo (S3 Target)</label>
+        <input type="file" name="image" accept="image/*">
+        <button type="submit" class="btn-full">Submit Report</button>
+      </form>
+    </div>
+
+    <h2>Active Community Reports</h2>
+    <div id="reports-container"></div>
+  </div>
+
+  <script>
+    let isSignUp = false;
+
+    function renderAuth() {
+      const user = localStorage.getItem('civic_user');
+      const authCard = document.getElementById('auth-card');
+      const issueCard = document.getElementById('issue-card');
+      const userBar = document.getElementById('user-bar');
+
+      if (user) {
+        authCard.classList.add('hidden');
+        issueCard.classList.remove('hidden');
+        userBar.innerHTML = `
+          <span>User: <strong>${user}</strong></span>
+          <button class="btn-secondary" onclick="signOut()">Sign Out</button>
+        `;
+      } else {
+        authCard.classList.remove('hidden');
+        issueCard.classList.add('hidden');
+        userBar.innerHTML = '';
+      }
+    }
+
+    document.getElementById('toggle-auth').addEventListener('click', (e) => {
+      e.preventDefault();
+      isSignUp = !isSignUp;
+      document.getElementById('auth-title').innerText = isSignUp ? 'Sign Up' : 'Sign In';
+      document.getElementById('auth-btn').innerText = isSignUp ? 'Sign Up' : 'Sign In';
+      document.getElementById('toggle-auth').innerText = isSignUp ? 'Already have an account? Sign In' : 'Need an account? Sign Up';
+    });
+
+    document.getElementById('authForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const user = document.getElementById('auth-username').value;
+      localStorage.setItem('civic_user', user);
+      renderAuth();
+    });
+
+    function signOut() {
+      localStorage.removeItem('civic_user');
+      renderAuth();
+    }
+
+    async function loadIssues() {
+      try {
+        const res = await fetch('/api/issues');
+        const issues = await res.json();
+        const container = document.getElementById('reports-container');
+        if (!issues || issues.length === 0) {
+          container.innerHTML = '<p style="color: #718096;">No reports submitted yet.</p>';
+          return;
+        }
+        container.innerHTML = issues.map(i => `
+          <div class="report-card">
+            <h3>${i.title} <span style="font-weight: normal; font-size: 14px; color: #718096;">(${i.category})</span></h3>
+            <p>${i.description || 'No description provided.'}</p>
+            <p><strong>Status:</strong> ${i.status || 'Pending'}</p>
+            ${i.image_url ? `<img src="${i.image_url}">` : ''}
+          </div>
+        `).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    document.getElementById('issueForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const res = await fetch('/api/issues', { method: 'POST', body: formData });
+      if (res.ok) {
+        e.target.reset();
+        loadIssues();
+      }
+    });
+
+    renderAuth();
+    loadIssues();
+  </script>
+</body>
+</html>
